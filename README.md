@@ -8,7 +8,7 @@ Traduce inglés ⇄ español **en el navegador**, sin coste de API ni carga en e
 
 - `@huggingface/transformers` cargado por CDN.
 - Modelos `Xenova/opus-mt-en-es` y `Xenova/opus-mt-es-en` con el patrón `pipeline("translation", ...)`.
-- Detecta WebGPU (`navigator.gpu.requestAdapter()`) y, si no hay o falla al cargar, usa WASM.
+- Detecta WebGPU (`navigator.gpu.requestAdapter()`) y lo usa si está disponible. Si no hay WebGPU, o si falla al cargar el modelo o al traducir, cambia a WASM automáticamente (el indicador de la cabecera muestra cuál se está usando).
 - Estados: "Cargando modelo... X%", "Traduciendo...", resultado y errores.
 
 **Cómo probarlo:** los módulos ES necesitan un servidor local (no vale abrir el HTML con doble clic):
@@ -34,7 +34,7 @@ Analiza la consulta de un cliente con Gemini y devuelve **JSON estricto**:
 
 - Librería oficial `google-genai`, modelo ligero `gemini-3.1-flash-lite`.
 - Salida forzada con `response_mime_type="application/json"` y `response_schema` (modelo Pydantic con `Literal`, que se convierte en enums del JSON Schema). Después se valida otra vez con Pydantic.
-- Errores temporales (429, 500, 502, 503, 504): reintentos con **retroceso exponencial + jitter** (máximo 5 intentos y tope de 30 s). Los errores no temporales (por ejemplo, 400) no se reintentan.
+- Errores temporales (429, 500, 502, 503, 504 y fallos de red o timeout): reintentos con **retroceso exponencial + jitter** ("full jitter": espera aleatoria entre 0 y 1, 2, 4, 8 s…, con tope de 30 s y máximo 5 intentos). Los errores no temporales (por ejemplo, 400 o 404) no se reintentan.
 
 **Cómo ejecutarlo:**
 
@@ -48,5 +48,21 @@ python soporte.py           # modo interactivo
 
 ## Seguridad
 
-- La API key se lee **solo** desde `.env` con `python-dotenv`. Nunca aparece en el código ni en el cliente.
+- La API key se lee **obligatoriamente** del archivo `.env` de la raíz del proyecto con `python-dotenv` (`dotenv_values`), no de variables del sistema. Si falta el `.env` o la clave, el programa se detiene con un aviso.
+- La clave nunca aparece en el código ni en el frontend: el traductor no usa ninguna API externa.
 - `.env` está en `.gitignore`. Se incluye `.env.example` como plantilla.
+
+## Rúbrica: dónde se cumple cada punto
+
+| Criterio | Dónde está |
+|---|---|
+| Transformers.js vía CDN | `frontend/app.js`, línea 2 (`import ... from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3"`) |
+| Modelos en-es y es-en con `pipeline` | `frontend/app.js`: `MODELOS` y `obtenerTraductor()` |
+| WebGPU con fallback a WASM | `frontend/app.js`: `detectarDispositivo()` y los `catch` de `obtenerTraductor()` y `traducir()` |
+| Estados de carga/progreso | `frontend/app.js`: `onProgreso()` ("Cargando modelo... X%") y `traducir()` ("Traduciendo...") |
+| Botón para cambiar idioma, campo de texto, botón de traducir, caja de resultado | `frontend/index.html` |
+| Librería oficial `google-genai` y modelo ligero | `backend/soporte.py`: `genai.Client` y `GEMINI_MODEL=gemini-3.1-flash-lite` |
+| JSON estricto con JSON Schema y enums exactos | `backend/soporte.py`: clase `ClasificacionConsulta` + `response_mime_type` + `response_schema`, y validación final con Pydantic |
+| Retroceso exponencial con jitter | `backend/soporte.py`: `calcular_espera()` y `con_reintentos()` |
+| API key desde `.env` con python-dotenv | `backend/soporte.py`: bloque 1 (`dotenv_values`) |
+| `.env` fuera del repositorio y `.env.example` incluido | `.gitignore` y `.env.example` |

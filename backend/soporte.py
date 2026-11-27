@@ -12,24 +12,31 @@ Uso:
 """
 
 import json
-import os
 import random
 import sys
 import time
+from pathlib import Path
 from typing import Literal
 
-from dotenv import load_dotenv
+from dotenv import dotenv_values
 from google import genai
 from google.genai import errors, types
 from pydantic import BaseModel, Field
 
 # --- 1. Configuración segura: la API key SOLO se lee del archivo .env ---------
-load_dotenv()
-API_KEY = os.getenv("GEMINI_API_KEY")
-MODELO = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite")
+# Se usa dotenv_values() y no os.getenv(): así la clave sale obligatoriamente del
+# archivo .env del proyecto y nunca de variables del sistema puestas a mano.
+RUTA_ENV = Path(__file__).resolve().parent.parent / ".env"
 
-if not API_KEY:
-    sys.exit("Error: falta GEMINI_API_KEY. Copia .env.example como .env y pon tu clave.")
+if not RUTA_ENV.is_file():
+    sys.exit(f"Error: no existe {RUTA_ENV}. Copia .env.example como .env y pon tu clave.")
+
+CONFIG = dotenv_values(RUTA_ENV)
+API_KEY = (CONFIG.get("GEMINI_API_KEY") or "").strip()
+MODELO = (CONFIG.get("GEMINI_MODEL") or "gemini-3.1-flash-lite").strip()
+
+if not API_KEY or API_KEY == "tu_api_key_aqui":
+    sys.exit("Error: GEMINI_API_KEY está vacía en el archivo .env.")
 
 client = genai.Client(api_key=API_KEY)
 
@@ -61,9 +68,23 @@ ESPERA_BASE = 1.0    # segundos
 ESPERA_MAXIMA = 30.0  # segundos
 
 
+ERRORES_DE_RED = {"ConnectionError", "TimeoutError", "TransportError", "ConnectError",
+                   "TimeoutException", "ReadTimeout", "ConnectTimeout", "Timeout"}
+
+
 def es_error_temporal(error: Exception) -> bool:
-    """429 (límite de cuota) y 5xx (fallo del servidor) se pueden reintentar."""
-    return isinstance(error, errors.APIError) and error.code in CODIGOS_REINTENTABLES
+    """Se reintentan los errores pasajeros:
+    - 429 (límite de cuota) y 5xx (fallo del servidor de Gemini).
+    - Fallos de red (sin conexión, timeout), sea cual sea la librería HTTP del SDK.
+    Los errores del cliente (400 clave inválida, 404 modelo...) NO se reintentan."""
+    if isinstance(error, errors.APIError):
+        return error.code in CODIGOS_REINTENTABLES
+    nombres = {clase.__name__ for clase in type(error).__mro__}
+    return bool(nombres & ERRORES_DE_RED)
+
+
+def describir(error: Exception) -> str:
+    return str(error.code) if isinstance(error, errors.APIError) else type(error).__name__
 
 
 def calcular_espera(intento: int) -> float:
@@ -83,7 +104,7 @@ def con_reintentos(funcion, *args, **kwargs):
                 raise
             espera = calcular_espera(intento)
             print(
-                f"[aviso] Error temporal {error.code}. Reintento {intento + 1}/{MAX_INTENTOS - 1} "
+                f"[aviso] Error temporal ({describir(error)}). Reintento {intento + 1}/{MAX_INTENTOS - 1} "
                 f"en {espera:.2f}s...",
                 file=sys.stderr,
             )
@@ -131,8 +152,12 @@ def main():
         except errors.APIError as error:
             print(f"Error de la API de Gemini ({error.code}): {error.message}", file=sys.stderr)
         except Exception as error:
-            print(f"Error: {error}", file=sys.stderr)
+            # El programa no se cae: informa del error y sigue con la siguiente consulta
+            print(f"Error ({type(error).__name__}): {error}", file=sys.stderr)
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (KeyboardInterrupt, EOFError):
+        print("\nHasta luego.")

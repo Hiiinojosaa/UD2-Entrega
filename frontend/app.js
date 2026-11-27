@@ -101,10 +101,23 @@ async function traducir() {
   setOcupado(true);
   ui.salida.textContent = "";
   try {
-    const traductor = await obtenerTraductor(direccion);
+    let traductor = await obtenerTraductor(direccion);
     setEstado("Traduciendo...", "cargando");
     const inicio = performance.now();
-    const resultado = await traductor(texto);
+    let resultado;
+    try {
+      resultado = await traductor(texto);
+    } catch (error) {
+      if (dispositivo !== "webgpu") throw error;
+      // Si la GPU falla al traducir, se pasa a WASM sin que el usuario tenga que hacer nada
+      console.warn("Fallo de WebGPU al traducir, cambiando a WASM:", error);
+      dispositivo = "wasm";
+      mostrarDispositivo();
+      for (const k in traductores) delete traductores[k];
+      traductor = await obtenerTraductor(direccion);
+      setEstado("Traduciendo...", "cargando");
+      resultado = await traductor(texto);
+    }
     const segundos = ((performance.now() - inicio) / 1000).toFixed(2);
     ui.salida.textContent = resultado[0].translation_text;
     setEstado(`Traducido en ${segundos} s con ${dispositivo.toUpperCase()}.`, "ok");
