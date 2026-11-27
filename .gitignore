@@ -1,0 +1,14 @@
+# Secretos: la API key nunca se sube
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# Sistema
+.DS_Store
+Thumbs.db

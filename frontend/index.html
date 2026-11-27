@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Traductor offline · Panel de atención al cliente</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="panel">
+    <header>
+      <h1>Traductor offline</h1>
+      <p class="sub">Se ejecuta en tu navegador. Sin coste de API ni carga en el servidor.</p>
+      <span id="dispositivo" class="chip">Detectando aceleración…</span>
+    </header>
+
+    <div class="idiomas">
+      <span id="origen">Inglés</span>
+      <button id="btnCambiar" title="Cambiar dirección">⇄</button>
+      <span id="destino">Español</span>
+    </div>
+
+    <label for="entrada">Texto a traducir</label>
+    <textarea id="entrada" rows="6" placeholder="Escribe o pega aquí el borrador o el ticket…"></textarea>
+
+    <button id="btnTraducir" class="primario">Traducir</button>
+
+    <div id="estado" class="estado" aria-live="polite">Listo.</div>
+    <div class="barra"><div id="progreso"></div></div>
+
+    <label for="salida">Resultado</label>
+    <div id="salida" class="salida"></div>
+  </main>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
